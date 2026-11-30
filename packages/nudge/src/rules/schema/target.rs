@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{snippet::Match, template::Captures};
 
-use super::{ContentMatcher, Language};
+use super::{ContentMatcher, FileVariables, Language};
 
 /// The part of a matched file that content matchers evaluate.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -36,15 +36,22 @@ impl FileContentTarget {
     }
 
     /// Evaluate all matchers against this target and return translated matches.
-    pub fn evaluate(&self, content: &str, matchers: &[ContentMatcher]) -> Vec<Match> {
+    ///
+    /// `variables` come from the path of the file the content belongs to.
+    pub fn evaluate(
+        &self,
+        content: &str,
+        matchers: &[ContentMatcher],
+        variables: &FileVariables,
+    ) -> Vec<Match> {
         match self {
-            FileContentTarget::Content => evaluate_all_matched(content, matchers),
+            FileContentTarget::Content => evaluate_all_matched(content, matchers, variables),
             FileContentTarget::MarkdownCodeBlock { language } => markdown_code_blocks(content)
                 .into_iter()
                 .enumerate()
                 .filter(|(_, block)| language.matches_markdown_info_word(&block.language))
                 .flat_map(|(index, block)| {
-                    let mut matches = evaluate_all_matched(block.source, matchers);
+                    let mut matches = evaluate_all_matched(block.source, matchers, variables);
                     for m in &mut matches {
                         m.span.start += block.body_start;
                         m.span.end += block.body_start;
@@ -67,10 +74,14 @@ impl FileContentTarget {
 
 /// Evaluate all content matchers and return matches only if every matcher
 /// matched the same target string.
-pub fn evaluate_all_matched(content: &str, matchers: &[ContentMatcher]) -> Vec<Match> {
+pub fn evaluate_all_matched(
+    content: &str,
+    matchers: &[ContentMatcher],
+    variables: &FileVariables,
+) -> Vec<Match> {
     let mut matches = Vec::new();
     for matcher in matchers {
-        let matcher_matches = matcher.matches_with_context(content);
+        let matcher_matches = matcher.matches_with_context(content, variables);
         if matcher_matches.is_empty() {
             return Vec::new();
         }
@@ -199,7 +210,7 @@ pattern: "{pattern}"
     #[test]
     fn content_target_preserves_raw_content_matching() {
         let target = FileContentTarget::Content;
-        let matches = target.evaluate("one TODO\n", &[regex("TODO")]);
+        let matches = target.evaluate("one TODO\n", &[regex("TODO")], &FileVariables::default());
 
         pretty_assert_eq!(matches.len(), 1);
         pretty_assert_eq!(matches[0].span, Span { start: 4, end: 8 });
@@ -222,6 +233,7 @@ pattern: "{pattern}"
                 .expect("valid query"),
                 suggestion: None,
             }],
+            &FileVariables::default(),
         );
 
         pretty_assert_eq!(matches.len(), 1);
@@ -255,7 +267,11 @@ pattern: "{pattern}"
             language: Language::Rust,
         };
         let markdown = "```rust\nfn first() {}\n```\n\n```rust\nlet second: usize = 1;\n```\n";
-        let matches = target.evaluate(markdown, &[regex("first"), regex("second")]);
+        let matches = target.evaluate(
+            markdown,
+            &[regex("first"), regex("second")],
+            &FileVariables::default(),
+        );
 
         assert!(matches.is_empty());
     }
@@ -266,7 +282,7 @@ pattern: "{pattern}"
             language: Language::TypeScript,
         };
         let markdown = "```tsx\nvalue!\n```\n";
-        let matches = target.evaluate(markdown, &[regex("value!")]);
+        let matches = target.evaluate(markdown, &[regex("value!")], &FileVariables::default());
 
         pretty_assert_eq!(matches.len(), 1);
     }

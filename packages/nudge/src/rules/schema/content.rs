@@ -21,7 +21,7 @@ use crate::{
     template::{self, Captures},
 };
 
-use super::{Language, TreeSitterQuery, syntax::union_of_captures};
+use super::{FileVariables, Language, TreeSitterQuery, syntax::union_of_captures};
 
 const DEFAULT_EXTERNAL_COMMAND_TIMEOUT_MS: u64 = 5_000;
 
@@ -164,10 +164,7 @@ impl ContentMatcher {
             ContentMatcher::Regex { pattern, .. } => pattern.is_match(s),
             ContentMatcher::SyntaxTree {
                 language, query, ..
-            } => syntax_tree_matches(*language, query, s)
-                .into_iter()
-                .next()
-                .is_some(),
+            } => !syntax_tree_matches(*language, query, s, &FileVariables::default()).is_empty(),
             ContentMatcher::External {
                 command,
                 timeout_ms,
@@ -181,7 +178,7 @@ impl ContentMatcher {
             ContentMatcher::Regex { pattern, .. } => pattern.matches(s),
             ContentMatcher::SyntaxTree {
                 language, query, ..
-            } => syntax_tree_matches(*language, query, s)
+            } => syntax_tree_matches(*language, query, s, &FileVariables::default())
                 .into_iter()
                 .map(|m| m.span)
                 .collect(),
@@ -199,7 +196,11 @@ impl ContentMatcher {
     }
 
     /// Get matches with capture groups for template interpolation.
-    pub fn matches_with_context(&self, s: &str) -> Vec<Match> {
+    ///
+    /// `variables` come from the path of the file being evaluated; a
+    /// `SyntaxTree` query that references one the file does not define does
+    /// not match.
+    pub fn matches_with_context(&self, s: &str, variables: &FileVariables) -> Vec<Match> {
         match self {
             ContentMatcher::Regex {
                 pattern,
@@ -215,7 +216,7 @@ impl ContentMatcher {
                 query,
                 suggestion,
             } => {
-                let mut matches = syntax_tree_matches(*language, query, s);
+                let mut matches = syntax_tree_matches(*language, query, s, variables);
                 apply_suggestion(&mut matches, suggestion);
                 matches
             }
@@ -255,6 +256,11 @@ impl ContentMatcher {
         }
     }
 
+    /// Whether this matcher references file variables such as `{{ $module }}`.
+    pub fn uses_file_variables(&self) -> bool {
+        matches!(self, ContentMatcher::SyntaxTree { query, .. } if query.uses_file_variables())
+    }
+
     /// Whether this matcher can change content for a substitution rule.
     pub fn has_replacement(&self) -> bool {
         matches!(
@@ -267,7 +273,15 @@ impl ContentMatcher {
     }
 }
 
-fn syntax_tree_matches(language: Language, query: &TreeSitterQuery, source: &str) -> Vec<Match> {
+fn syntax_tree_matches(
+    language: Language,
+    query: &TreeSitterQuery,
+    source: &str,
+    variables: &FileVariables,
+) -> Vec<Match> {
+    let Some(query) = query.resolve(variables) else {
+        return Vec::new();
+    };
     let Some(tree) = language.parse(source) else {
         return Vec::new();
     };
@@ -1005,7 +1019,7 @@ mod tests {
             command,
             timeout_ms: DEFAULT_EXTERNAL_COMMAND_TIMEOUT_MS,
         };
-        let matches = matcher.matches_with_context("content");
+        let matches = matcher.matches_with_context("content", &FileVariables::default());
         pretty_assert_eq!(matches.len(), 1);
         pretty_assert_eq!(matches[0].captures.get("command"), Some(&formatted_command));
     }
@@ -1018,7 +1032,7 @@ mod tests {
             command,
             timeout_ms: DEFAULT_EXTERNAL_COMMAND_TIMEOUT_MS,
         };
-        let matches = matcher.matches_with_context("content");
+        let matches = matcher.matches_with_context("content", &FileVariables::default());
         pretty_assert_eq!(matches.len(), 1);
         pretty_assert_eq!(matches[0].captures.get("command"), Some(&formatted_command));
     }
@@ -1048,7 +1062,7 @@ mod tests {
             command: status_one_command(),
             timeout_ms: DEFAULT_EXTERNAL_COMMAND_TIMEOUT_MS,
         };
-        let matches = matcher.matches_with_context("content");
+        let matches = matcher.matches_with_context("content", &FileVariables::default());
         pretty_assert_eq!(matches.len(), 1);
         pretty_assert_eq!(
             matches[0].captures.get("external_status"),

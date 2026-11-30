@@ -184,6 +184,26 @@ local setup, hook responses, and learned incident notes.
 
 Copyable starter rules live in `examples/rules/`.
 
+### Match Against The File's Module
+
+A `SyntaxTree` query in a Write or Edit rule can reference the Rust module the
+file defines as `{{ $module }}`, or in PascalCase as `{{ $module_pascal }}`.
+`src/disk_cache.rs` and `src/disk_cache/mod.rs` give `disk_cache` and
+`DiskCache`. Crate roots (`lib.rs`, `main.rs`) and non-Rust files define no
+module, so a rule that uses these variables skips them. The
+`no-module-name-stutter` starter rule uses this to catch type names that repeat
+their module, such as `storage::DiskStorage`:
+
+```yaml
+content:
+  - kind: SyntaxTree
+    language: rust
+    query: |
+      (source_file
+        (struct_item name: (type_identifier) @name)
+        (#match? @name "[a-z0-9]{{ $module_pascal }}$"))
+```
+
 ### Exclude Files From One Rule
 
 `file` accepts one glob or an ordered list. In a list, patterns prefixed with

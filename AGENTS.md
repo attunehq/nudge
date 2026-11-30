@@ -126,7 +126,7 @@ nudge check         - Check project files against rules (CI/linter mode)
 - `packages/nudge/commands/` - Source files for bundled Claude Nudge slash commands compiled into the binary
 - `src/rules.rs` - Rule loading from config files
 - `src/rules/schema.rs` - Rule schema facade and hook matcher types
-- `src/rules/schema/` - Focused matcher implementations for content, glob paths, project state, tree-sitter syntax, and URLs
+- `src/rules/schema/` - Focused matcher implementations for content, glob paths, project state, tree-sitter syntax, and URLs, plus file variables (`{{ $module }}`) derived from the evaluated file's path
 - `src/rules/schema/target.rs` - File content targets, including raw content and Markdown code-block extraction
 - `src/snippet.rs` - Code snippet rendering for rule violations (uses `annotate-snippets`)
 

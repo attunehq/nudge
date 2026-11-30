@@ -13,7 +13,7 @@ use crate::{
     },
     learn::{self, HookLearnedContext, LearnConfig, LearnedNote},
     rules::{
-        FileContentTarget, PreToolUseBashMatcher, PreToolUseWebFetchMatcher,
+        FileContentTarget, FileVariables, PreToolUseBashMatcher, PreToolUseWebFetchMatcher,
         PreToolUseWriteMatcher, Rule, RuleAction, UrlMatcher, UserPromptSubmitMatcher,
         evaluate_all_matched,
     },
@@ -242,7 +242,7 @@ fn substitute_bash_command(
         return command.to_string();
     }
 
-    if evaluate_all_matched(command, &matcher.command).is_empty() {
+    if evaluate_all_matched(command, &matcher.command, &FileVariables::default()).is_empty() {
         return command.to_string();
     }
 
@@ -364,12 +364,13 @@ fn edit_annotation_groups<'a>(
         .filter(|matcher| matcher.semantic.is_none())
         .filter(|matcher| matcher.file.is_match_path(&input.file_path))
         .flat_map(move |matcher| {
+            let variables = FileVariables::from_path(&input.file_path);
             sources_for_edit(input, &matcher.target)
                 .into_iter()
                 .filter_map(move |source| {
                     let annotations = matcher
                         .target
-                        .evaluate(source, &matcher.new_content)
+                        .evaluate(source, &matcher.new_content, &variables)
                         .into_iter()
                         .pipe_matches(rule);
 
@@ -392,7 +393,10 @@ fn annotate_bash(rule: &Rule, payload: &PreToolUse, input: &BashInput) -> Vec<An
 
 fn evaluate_write(input: &WriteInput, matcher: &PreToolUseWriteMatcher) -> Vec<Match> {
     if matcher.file.is_match_path(&input.file_path) {
-        matcher.target.evaluate(&input.content, &matcher.content)
+        let variables = FileVariables::from_path(&input.file_path);
+        matcher
+            .target
+            .evaluate(&input.content, &matcher.content, &variables)
     } else {
         Vec::new()
     }
@@ -431,7 +435,7 @@ fn evaluate_bash(
         return Vec::new();
     }
 
-    evaluate_all_matched(&input.command, &matcher.command)
+    evaluate_all_matched(&input.command, &matcher.command, &FileVariables::default())
 }
 
 fn bash_project_state_matches(payload: &PreToolUse, matcher: &PreToolUseBashMatcher) -> bool {
@@ -442,7 +446,7 @@ fn bash_project_state_matches(payload: &PreToolUse, matcher: &PreToolUseBashMatc
 }
 
 fn evaluate_user_prompt(input: &UserPromptSubmit, matcher: &UserPromptSubmitMatcher) -> Vec<Match> {
-    evaluate_all_matched(&input.prompt, &matcher.prompt)
+    evaluate_all_matched(&input.prompt, &matcher.prompt, &FileVariables::default())
 }
 
 fn source_for_tool(tool: &ToolUse) -> Source {

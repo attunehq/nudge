@@ -812,3 +812,64 @@ rules:
                 (#not-match? @body "#!?\\[")
                 (#not-match? @iterable "^&\\s*mut\\b|\\.iter_mut\\(")
                 (#not-match? @value "\\.await|\\b(break|continue|return)\\b|\\?|\\w!\\s*[(\\[{]"))
+
+  # Catch type names that repeat the name of the module they are defined in
+  # (`storage::DiskStorage`, `cache::KeyCache`, `storage::StorageBackend`).
+  # Callers already write the module in the path, so `storage::Disk` reads the
+  # same with less noise.
+  #
+  # `{{ $module_pascal }}` is a file variable: Nudge fills it from the path of
+  # the file being written. `src/storage.rs` and `src/storage/mod.rs` give
+  # `Storage`, and `src/disk_cache.rs` gives `DiskCache`. Crate roots (`lib.rs`,
+  # `main.rs`) and non-Rust files define no module, so the rule does not apply
+  # to them.
+  #
+  # The name must start with the module name followed by another word, or end
+  # with it after another word, comparing PascalCase words case-sensitively.
+  # Exact matches (`error::Error`, `config::Config`) are left alone, as are
+  # acronyms written in capitals (`HTTPClient` in `http.rs`); Rust names spell
+  # acronyms as one word (`HttpClient`). The query only looks at top-level
+  # items, since an item in an inline `mod tests { .. }` block belongs to that
+  # module, not the file's. It does not catch fuzzy repeats (`db::Database`,
+  # `auth::JwtManager`).
+  #
+  # A type in a private module that is re-exported from its parent
+  # (`mod content; pub use content::ContentMatcher;`) is named for the parent's
+  # namespace, so the longer name is right there. Exclude those files from
+  # the rule with `!` patterns in `file`.
+  - name: no-module-name-stutter
+    description: Don't repeat the module's name in the names of types it defines
+    message: "Rename `{{ $name }}` so it doesn't repeat its module's name: callers already write the module in the path (`storage::Disk`, not `storage::DiskStorage`). If this module is private and its parent re-exports the type under this name, keep it and tell the user this file needs an exclusion in the rule. Then retry."
+    on:
+      - hook: PreToolUse
+        tool: Write
+        file: "**/*.rs"
+        content:
+          - kind: SyntaxTree
+            language: rust
+            query: |
+              (source_file
+                [
+                  (struct_item name: (type_identifier) @name)
+                  (enum_item name: (type_identifier) @name)
+                  (union_item name: (type_identifier) @name)
+                  (trait_item name: (type_identifier) @name)
+                  (type_item name: (type_identifier) @name)
+                ]
+                (#match? @name "^{{ $module_pascal }}[A-Z0-9]|[a-z0-9]{{ $module_pascal }}$"))
+      - hook: PreToolUse
+        tool: Edit
+        file: "**/*.rs"
+        new_content:
+          - kind: SyntaxTree
+            language: rust
+            query: |
+              (source_file
+                [
+                  (struct_item name: (type_identifier) @name)
+                  (enum_item name: (type_identifier) @name)
+                  (union_item name: (type_identifier) @name)
+                  (trait_item name: (type_identifier) @name)
+                  (type_item name: (type_identifier) @name)
+                ]
+                (#match? @name "^{{ $module_pascal }}[A-Z0-9]|[a-z0-9]{{ $module_pascal }}$"))
