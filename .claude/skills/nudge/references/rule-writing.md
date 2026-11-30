@@ -323,6 +323,38 @@ loop whose only statement is an `if` that assigns and breaks, and
 `prefer-fold-over-accumulator-loop` matches a loop whose only statement
 updates the variable declared right before it.
 
+### File Variables
+
+In Write and Edit rules, a `SyntaxTree` query can reference values derived
+from the path of the file being written, as `{{ $name }}`. Nudge fills them in
+before compiling the query for that file:
+
+| Variable | Value | Example |
+| --- | --- | --- |
+| `{{ $module }}` | The Rust module the file defines | `src/disk_cache.rs` gives `disk_cache` |
+| `{{ $module_pascal }}` | That module name in PascalCase | `src/disk_cache.rs` gives `DiskCache` |
+
+`src/storage.rs` and `src/storage/mod.rs` both define `storage`. Crate roots
+(`lib.rs`, `main.rs`), non-Rust files, and files whose name is not an
+identifier define no module. A query that references a variable the file does
+not define does not match that file, so the rule skips it.
+
+Values are regex-escaped before interpolation, so they match literally inside
+`#match?`. Put references inside a quoted predicate string:
+
+```scheme
+(source_file
+  (struct_item name: (type_identifier) @name)
+  (#match? @name "[a-z0-9]{{ $module_pascal }}$"))
+```
+
+An unknown variable name fails validation, and so does a file variable in a
+Bash or UserPromptSubmit rule, which has no file. `nudge check` derives the
+variables from each checked file's path, and `nudge test --file` from the
+`--file` value. The `no-module-name-stutter` rule in
+`examples/rules/rust.yaml` uses `{{ $module_pascal }}` to catch type names that
+repeat their module's name, such as `storage::DiskStorage`.
+
 If a parser cannot produce a tree, the matcher passes silently. Tree-sitter
 usually recovers from incomplete syntax, so useful matches can still fire while
 an agent is mid-edit.

@@ -1,9 +1,14 @@
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::{
+    fmt,
+    sync::{LazyLock, Mutex, MutexGuard},
+};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tree_sitter::{Language as TsLanguage, Parser, Query, QueryError};
 
 use crate::snippet::Span;
+
+use super::file_variables::{FileVariables, Template, UnknownFileVariable};
 
 /// Supported languages for tree-sitter parsing.
 ///
@@ -133,31 +138,114 @@ pub(super) fn union_of_captures(m: &tree_sitter::QueryMatch) -> Span {
 /// Wraps `tree_sitter::Query` with the original source and language for
 /// serialization and cloning. Queries are compiled at deserialization time to
 /// catch errors early.
+///
+/// A query that references file variables (`{{ $module }}`) depends on the
+/// evaluated file, so it is validated at load time with placeholder values and
+/// compiled for each file with that file's values.
 #[derive(Debug)]
 pub struct TreeSitterQuery {
-    inner: Query,
+    compiled: Compiled,
     source: String,
     language: Language,
 }
 
+#[derive(Debug)]
+enum Compiled {
+    /// The query references no file variables.
+    Static(Query),
+    /// The query references file variables and is compiled per file.
+    PerFile(Template),
+}
+
+/// Placeholder for file variables when validating a query at load time.
+///
+/// Real values are Rust identifiers, so an identifier stands in for them.
+const PLACEHOLDER: &str = "nudge";
+
 impl TreeSitterQuery {
     /// Compile a query from source for the given language.
-    pub fn new(language: Language, source: impl Into<String>) -> Result<Self, QueryError> {
+    pub fn new(language: Language, source: impl Into<String>) -> Result<Self, QueryCompileError> {
         let source = source.into();
-        let inner = Query::new(&language.grammar(), &source)?;
+        let grammar = language.grammar();
+        let compiled = match Template::parse(&source).map_err(QueryCompileError::Variable)? {
+            None => {
+                Compiled::Static(Query::new(&grammar, &source).map_err(QueryCompileError::Query)?)
+            }
+            Some(template) => {
+                Query::new(&grammar, &template.render_placeholder(PLACEHOLDER))
+                    .map_err(QueryCompileError::Query)?;
+                Compiled::PerFile(template)
+            }
+        };
         Ok(Self {
-            inner,
+            compiled,
             source,
             language,
         })
     }
-}
 
-impl AsRef<Query> for TreeSitterQuery {
-    fn as_ref(&self) -> &Query {
-        &self.inner
+    /// Whether this query references file variables.
+    pub fn uses_file_variables(&self) -> bool {
+        matches!(self.compiled, Compiled::PerFile(_))
+    }
+
+    /// The query to run against a file with these variables.
+    ///
+    /// Returns `None` when the query references a variable the file does not
+    /// define, so the query does not apply to that file.
+    pub fn resolve(&self, variables: &FileVariables) -> Option<ResolvedQuery<'_>> {
+        match &self.compiled {
+            Compiled::Static(query) => Some(ResolvedQuery::Static(query)),
+            Compiled::PerFile(template) => {
+                let source = template.render(variables)?;
+                match Query::new(&self.language.grammar(), &source) {
+                    Ok(query) => Some(ResolvedQuery::PerFile(query)),
+                    Err(error) => {
+                        tracing::warn!(%error, "query with file variables failed to compile");
+                        None
+                    }
+                }
+            }
+        }
     }
 }
+
+/// A query ready to run, borrowed when static or compiled for one file.
+pub enum ResolvedQuery<'a> {
+    /// A query compiled at load time.
+    Static(&'a Query),
+    /// A query compiled with one file's variables.
+    PerFile(Query),
+}
+
+impl AsRef<Query> for ResolvedQuery<'_> {
+    fn as_ref(&self) -> &Query {
+        match self {
+            ResolvedQuery::Static(query) => query,
+            ResolvedQuery::PerFile(query) => query,
+        }
+    }
+}
+
+/// Why a tree-sitter query failed to compile.
+#[derive(Debug)]
+pub enum QueryCompileError {
+    /// Tree-sitter rejected the query.
+    Query(QueryError),
+    /// The query references an unknown file variable.
+    Variable(UnknownFileVariable),
+}
+
+impl fmt::Display for QueryCompileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            QueryCompileError::Query(error) => error.fmt(f),
+            QueryCompileError::Variable(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for QueryCompileError {}
 
 impl Clone for TreeSitterQuery {
     fn clone(&self) -> Self {
@@ -400,6 +488,53 @@ mod tests {
     fn test_treesitter_query_compile_invalid_java() {
         let query = TreeSitterQuery::new(Language::Java, "(not_a_real_java_node)");
         assert!(query.is_err());
+    }
+
+    #[test]
+    fn test_treesitter_query_with_file_variables_resolves_per_file() {
+        let query = TreeSitterQuery::new(
+            Language::Rust,
+            r#"((struct_item name: (type_identifier) @name) (#match? @name "{{ $module_pascal }}$"))"#,
+        )
+        .expect("query with a known file variable compiles");
+
+        assert!(query.uses_file_variables());
+        assert!(
+            query
+                .resolve(&FileVariables::from_path("src/storage.rs"))
+                .is_some()
+        );
+        assert!(
+            query
+                .resolve(&FileVariables::from_path("src/lib.rs"))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_treesitter_query_without_file_variables_is_static() {
+        let query = TreeSitterQuery::new(Language::Rust, "(struct_item)").expect("valid query");
+
+        assert!(!query.uses_file_variables());
+        assert!(query.resolve(&FileVariables::default()).is_some());
+    }
+
+    #[test]
+    fn test_treesitter_query_with_file_variables_validates_at_load() {
+        let invalid_node = TreeSitterQuery::new(
+            Language::Rust,
+            r#"((not_a_real_node) @n (#match? @n "{{ $module }}"))"#,
+        );
+        assert!(matches!(invalid_node, Err(QueryCompileError::Query(_))));
+
+        let unknown_variable = TreeSitterQuery::new(
+            Language::Rust,
+            r#"((struct_item) @n (#match? @n "{{ $crate_name }}"))"#,
+        );
+        assert!(matches!(
+            unknown_variable,
+            Err(QueryCompileError::Variable(_))
+        ));
     }
 
     #[test]

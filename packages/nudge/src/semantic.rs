@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 
 use crate::{
     hook::{NudgeHook, ToolUse},
-    rules::{ContentMatcher, FileContentTarget, Rule, RuleAction, evaluate_all_matched},
+    rules::{
+        ContentMatcher, FileContentTarget, FileVariables, Rule, RuleAction, evaluate_all_matched,
+    },
 };
 
 pub use client::{EvaluationError, JevClient, Transport};
@@ -121,8 +123,11 @@ impl Plan {
         if changed.is_some_and(|ranges| ranges.is_empty()) {
             return;
         }
+        let variables = FileVariables::from_path(file);
         for (source, offset) in target.segments(content) {
-            if !preconditions.is_empty() && evaluate_all_matched(source, preconditions).is_empty() {
+            if !preconditions.is_empty()
+                && evaluate_all_matched(source, preconditions, &variables).is_empty()
+            {
                 continue;
             }
             let candidates = match select::comments(source) {

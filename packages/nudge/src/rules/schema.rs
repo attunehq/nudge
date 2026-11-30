@@ -12,13 +12,15 @@ use crate::{
 };
 
 pub use content::{ContentMatcher, RegexMatcher};
+pub use file_variables::{FileVariable, FileVariables};
 pub use path::GlobMatcher;
 pub use project_state::ProjectStateMatcher;
-pub use syntax::{Language, TreeSitterQuery};
+pub use syntax::{Language, QueryCompileError, ResolvedQuery, TreeSitterQuery};
 pub use target::{FileContentTarget, evaluate_all_matched};
 pub use url::UrlMatcher;
 
 mod content;
+mod file_variables;
 mod path;
 mod project_state;
 mod syntax;
@@ -92,6 +94,16 @@ impl<'de> Deserialize<'de> for Rule {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let rule = RuleDef::deserialize(deserializer)?;
         for hook in &rule.on {
+            let fileless = match hook {
+                Hook::PreToolUse(PreToolUseMatcher::Bash(m)) => m.command.as_slice(),
+                Hook::UserPromptSubmit(m) => m.prompt.as_slice(),
+                _ => &[],
+            };
+            if fileless.iter().any(ContentMatcher::uses_file_variables) {
+                return Err(de::Error::custom(
+                    "file variables such as `{{ $module }}` apply only to Write and Edit matchers",
+                ));
+            }
             let (content, semantic, target) = match hook {
                 Hook::PreToolUse(PreToolUseMatcher::Write(m)) => {
                     (&m.content, &m.semantic, &m.target)

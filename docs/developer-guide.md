@@ -53,7 +53,7 @@ Important entrypoints:
 | `packages/nudge/src/hook/apply_patch.rs` | Codex patch normalization |
 | `packages/nudge/src/rules.rs` | Rule discovery and loading |
 | `packages/nudge/src/rules/schema.rs` | Rule schema facade |
-| `packages/nudge/src/rules/schema/` | Content, glob, syntax, target, URL, and project-state matchers |
+| `packages/nudge/src/rules/schema/` | Content, glob, syntax, target, URL, and project-state matchers, and file variables for syntax queries |
 | `packages/nudge/src/learn.rs` | Learned incident notes and BM25 retrieval |
 | `packages/nudge/src/learn/embeddings.rs` | Local embedding cache and hybrid retrieval |
 | `packages/nudge/src/skills.rs` | Bundled skill and Claude command assets plus install helpers |

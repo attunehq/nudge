@@ -15,7 +15,8 @@ use glob::Pattern;
 use ignore::WalkBuilder;
 
 use nudge::rules::{
-    self, ContentMatcher, FileContentTarget, GlobMatcher, Hook, PreToolUseMatcher, Rule, RuleAction,
+    self, ContentMatcher, FileContentTarget, FileVariables, GlobMatcher, Hook, PreToolUseMatcher,
+    Rule, RuleAction,
 };
 use nudge::semantic::{Diagnostic, JevClient, Plan, SemanticConfig, Status};
 
@@ -243,7 +244,7 @@ fn rule_issues(file: &Path, content: &str, file_rule: &FileRule<'_>) -> Vec<Issu
     let matchers = file_rule.matchers.as_slice();
     file_rule
         .target
-        .evaluate(content, matchers)
+        .evaluate(content, matchers, &FileVariables::from_path(file))
         .into_iter()
         .map(|m| {
             let line = byte_offset_to_line(content, m.span.start);
