@@ -133,7 +133,13 @@ fn build_client(connect_timeout: Duration) -> reqwest::Result<Client> {
     // crypto provider and panics without one. Install ring, which the model
     // downloader already links, so the binary carries one crypto library
     // instead of adding aws-lc-rs. This fails only when a provider is already
-    // installed, which is fine.
+    // installed, which is fine. rustls 0.23.48 deprecates the ring provider
+    // because ring lacks post-quantum key exchange; moving to aws-lc-rs is a
+    // separate TLS-stack decision, so keep ring until then.
+    #[expect(
+        deprecated,
+        reason = "ring stays the only provider until Nudge decides on aws-lc-rs"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     Client::builder()
         .redirect(Policy::none())
