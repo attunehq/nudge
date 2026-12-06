@@ -130,17 +130,12 @@ impl JevClient {
 
 fn build_client(connect_timeout: Duration) -> reqwest::Result<Client> {
     // reqwest's `rustls-no-provider` feature uses the process-wide rustls
-    // crypto provider and panics without one. Install ring, which the model
-    // downloader already links, so the binary carries one crypto library
-    // instead of adding aws-lc-rs. This fails only when a provider is already
-    // installed, which is fine. rustls 0.23.48 deprecates the ring provider
-    // because ring lacks post-quantum key exchange; moving to aws-lc-rs is a
-    // separate TLS-stack decision, so keep ring until then.
-    #[expect(
-        deprecated,
-        reason = "ring stays the only provider until Nudge decides on aws-lc-rs"
-    )]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // crypto provider and panics without one. Install aws-lc-rs, which the
+    // model downloader (ureq via hf-hub) also uses, so the binary carries one
+    // crypto library and TypeSafe requests get post-quantum key exchange
+    // (X25519MLKEM768). This fails only when a provider is already installed,
+    // which is fine.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     Client::builder()
         .redirect(Policy::none())
         .retry(reqwest::retry::never())
