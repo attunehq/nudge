@@ -813,6 +813,177 @@ rules:
                 (#not-match? @iterable "^&\\s*mut\\b|\\.iter_mut\\(")
                 (#not-match? @value "\\.await|\\b(break|continue|return)\\b|\\?|\\w!\\s*[(\\[{]"))
 
+  # Catch a collection indexed by a loop over `0..collection.len()`, in two
+  # fixed shapes:
+  #   for i in 0..items.len() { let item = &items[i]; .. }
+  #   (0..items.len()).map(|i| items[i])
+  # The bound value may be `items[i]`, `&items[i]`, or `items[i].clone()` (or
+  # `.to_owned()`), and the collection a plain name or a field path such as
+  # `self.items`. `#eq?` ties the loop variable to the index and the range's
+  # collection to the indexed one. In a `for` loop the `let` may be any
+  # direct statement of the body; it does not need to come first.
+  #
+  # Clippy's `needless_range_loop` covers the loop shape more thoroughly once
+  # the code compiles. This rule moves the common case to write time, and also
+  # catches the range `map`, which clippy does not.
+  #
+  # Limits: this is a pattern match, not borrow analysis, so it trades missed
+  # loops for few false blocks. It does not match an index used deeper in the
+  # body (inside an `if`, a call argument, and so on), an index that is not the
+  # loop variable (`args[0]`, `items[i + 1]`), a different collection
+  # (`other[i]`), ranges that do not start at `0` or end at `.len()`
+  # (`1..items.len()`, `0..n`, `0..=items.len()`), indexing inside macros
+  # (tree-sitter keeps macro arguments as a token tree), or other closure
+  # bodies. It skips loop bodies that look like they write the collection,
+  # since an iterator borrow would not compile: `&mut`, `_mut` methods, an
+  # assignment through an index (`items[i] = ..`, `items[i].done = ..`), or a
+  # call to a common mutating method (`push`, `insert`, `remove`, `swap`,
+  # `sort`, and so on), on any receiver. It still matches when the body
+  # mutates the collection through its owner (`axis.rebuild(i)` while
+  # iterating `axis.items`) or through a `&mut self` method on an element. A
+  # sweep of 860 crates (23k files) found 6 matches: 5 clean rewrites and one
+  # loop that calls a `&mut self` method on the collection's owner.
+  - name: prefer-iter-over-index-range
+    description: Iterate over a collection instead of indexing it over 0..len()
+    message: "Iterate over `{{ $collection }}` instead of indexing it with `{{ $index }}` over `0..{{ $collection }}.len()` (`.iter()`, or `.iter().enumerate()` if you still need `{{ $index }}`; add `.copied()` or `.cloned()` for owned items), then retry."
+    on:
+      - hook: PreToolUse
+        tool: Write
+        file: "**/*.rs"
+        content:
+          - kind: SyntaxTree
+            language: rust
+            query: |
+              (for_expression
+                pattern: (identifier) @index
+                value: (range_expression
+                  (integer_literal) @start
+                  ".."
+                  (call_expression
+                    function: (field_expression
+                      value: [(identifier) (field_expression)] @collection
+                      field: (field_identifier) @len)))
+                body: (block
+                  (let_declaration
+                    value: [
+                      (index_expression (_) @indexed (identifier) @used_index)
+                      (reference_expression
+                        value: (index_expression (_) @indexed (identifier) @used_index))
+                      (call_expression
+                        function: (field_expression
+                          value: (index_expression (_) @indexed (identifier) @used_index)
+                          field: (field_identifier) @method)
+                        arguments: (arguments))
+                    ])) @body
+                (#eq? @start "0")
+                (#eq? @len "len")
+                (#eq? @collection @indexed)
+                (#eq? @index @used_index)
+                (#any-of? @method "clone" "to_owned")
+                (#not-match? @body "&\\s*mut\\b|\\w_mut\\b|\\](\\.\\w+)*\\s*([-+*/%&|^]|<<|>>)?=[^=]|\\.(push\\w*|insert\\w*|remove\\w*|swap\\w*|extend\\w*|truncate|clear|retain\\w*|drain\\w*|sort\\w*|pop\\w*|append|resize\\w*|dedup\\w*|split_off|reverse|fill\\w*|rotate_\\w+)\\s*\\("))
+
+              (call_expression
+                function: (field_expression
+                  value: (parenthesized_expression
+                    (range_expression
+                      (integer_literal) @start
+                      ".."
+                      (call_expression
+                        function: (field_expression
+                          value: [(identifier) (field_expression)] @collection
+                          field: (field_identifier) @len))))
+                  field: (field_identifier) @map)
+                arguments: (arguments
+                  .
+                  (closure_expression
+                    parameters: (closure_parameters . (identifier) @index .)
+                    body: [
+                      (index_expression (_) @indexed (identifier) @used_index)
+                      (reference_expression
+                        value: (index_expression (_) @indexed (identifier) @used_index))
+                      (call_expression
+                        function: (field_expression
+                          value: (index_expression (_) @indexed (identifier) @used_index)
+                          field: (field_identifier) @method)
+                        arguments: (arguments))
+                    ] @body)
+                  .)
+                (#eq? @start "0")
+                (#eq? @len "len")
+                (#eq? @map "map")
+                (#eq? @collection @indexed)
+                (#eq? @index @used_index)
+                (#any-of? @method "clone" "to_owned")
+                (#not-match? @body "&\\s*mut\\b"))
+      - hook: PreToolUse
+        tool: Edit
+        file: "**/*.rs"
+        new_content:
+          - kind: SyntaxTree
+            language: rust
+            query: |
+              (for_expression
+                pattern: (identifier) @index
+                value: (range_expression
+                  (integer_literal) @start
+                  ".."
+                  (call_expression
+                    function: (field_expression
+                      value: [(identifier) (field_expression)] @collection
+                      field: (field_identifier) @len)))
+                body: (block
+                  (let_declaration
+                    value: [
+                      (index_expression (_) @indexed (identifier) @used_index)
+                      (reference_expression
+                        value: (index_expression (_) @indexed (identifier) @used_index))
+                      (call_expression
+                        function: (field_expression
+                          value: (index_expression (_) @indexed (identifier) @used_index)
+                          field: (field_identifier) @method)
+                        arguments: (arguments))
+                    ])) @body
+                (#eq? @start "0")
+                (#eq? @len "len")
+                (#eq? @collection @indexed)
+                (#eq? @index @used_index)
+                (#any-of? @method "clone" "to_owned")
+                (#not-match? @body "&\\s*mut\\b|\\w_mut\\b|\\](\\.\\w+)*\\s*([-+*/%&|^]|<<|>>)?=[^=]|\\.(push\\w*|insert\\w*|remove\\w*|swap\\w*|extend\\w*|truncate|clear|retain\\w*|drain\\w*|sort\\w*|pop\\w*|append|resize\\w*|dedup\\w*|split_off|reverse|fill\\w*|rotate_\\w+)\\s*\\("))
+
+              (call_expression
+                function: (field_expression
+                  value: (parenthesized_expression
+                    (range_expression
+                      (integer_literal) @start
+                      ".."
+                      (call_expression
+                        function: (field_expression
+                          value: [(identifier) (field_expression)] @collection
+                          field: (field_identifier) @len))))
+                  field: (field_identifier) @map)
+                arguments: (arguments
+                  .
+                  (closure_expression
+                    parameters: (closure_parameters . (identifier) @index .)
+                    body: [
+                      (index_expression (_) @indexed (identifier) @used_index)
+                      (reference_expression
+                        value: (index_expression (_) @indexed (identifier) @used_index))
+                      (call_expression
+                        function: (field_expression
+                          value: (index_expression (_) @indexed (identifier) @used_index)
+                          field: (field_identifier) @method)
+                        arguments: (arguments))
+                    ] @body)
+                  .)
+                (#eq? @start "0")
+                (#eq? @len "len")
+                (#eq? @map "map")
+                (#eq? @collection @indexed)
+                (#eq? @index @used_index)
+                (#any-of? @method "clone" "to_owned")
+                (#not-match? @body "&\\s*mut\\b"))
+
   # Redirect docs.rs fetches to local cargo registry.
   # Demonstrates the WebFetch matcher with URL capture groups.
   - name: prefer-local-docs

@@ -17,6 +17,7 @@ mod external;
 mod find_loop;
 mod fold_loop;
 mod grok;
+mod index_loop;
 mod inline_imports;
 mod install_script;
 mod learn;

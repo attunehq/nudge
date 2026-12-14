@@ -321,7 +321,10 @@ both brace anchors to match a `for` loop whose only statement pushes to the
 `Vec` declared right before it, `prefer-find-over-search-loop` matches a
 loop whose only statement is an `if` that assigns and breaks, and
 `prefer-fold-over-accumulator-loop` matches a loop whose only statement
-updates the variable declared right before it.
+updates the variable declared right before it. `prefer-iter-over-index-range`
+uses `#eq?` twice, tying a `for i in 0..items.len()` loop variable to the index
+and the range's collection to the indexed one, and leaves out the `"{"` anchor
+so the indexing `let` may be any direct statement of the loop body.
 
 ### File Variables
 
