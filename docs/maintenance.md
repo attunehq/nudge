@@ -137,7 +137,8 @@ Ask before merging, or before starting, when a change:
 To ask, open the PR as a draft with the `needs-decision` label (or put the label
 on the issue), and say in it what needs deciding, the options, and what you
 recommend. Then message Jess. Do the rest of the run; one blocked item never
-blocks the others.
+blocks the others. When she approves a PR that changes behavior users rely on,
+add the `release-notes` label before merging so the next release calls it out.
 
 ## Merging
 
@@ -210,7 +211,10 @@ Users only get fixes once they ship, so releasing is part of maintenance.
    - Run `nudge validate` with one of them in a checkout of the repo.
 4. Replace the generated notes with a short list of what changed for users,
    grouped as Fixes, Features, and Under the hood, each linking its PR:
-   `gh release edit vX.Y.Z --notes-file <file>`.
+   `gh release edit vX.Y.Z --notes-file <file>`. Merged PRs labeled
+   `release-notes` changed behavior users must hear about, such as what an
+   existing rule matches: list them first, under Behavior changes, saying what
+   users should check. Any such PR makes the release minor.
 5. Publish patch releases with `gh release edit vX.Y.Z --draft=false --latest`.
 6. Right after publishing, run the Installers workflow
    (`gh workflow run installers.yml`), which installs the published release
