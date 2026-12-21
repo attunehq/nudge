@@ -10,9 +10,10 @@ changes, so the next run picks it up.
 
 ## The Daily Run
 
-The run is a T3 scheduled task named "Nudge maintenance" in the nudge project
-on JessBox. Each run starts a fresh session in the same thread and works
-through these steps in order, skipping any with nothing to do:
+The run is part of "Daily project maintenance", one T3 scheduled task on
+JessBox that looks after several of Jess's projects, each by its own policy.
+Each run starts a fresh session in the same thread. For Nudge, it works through
+these steps in order, skipping any with nothing to do:
 
 1. **Catch up on its own open work.** List open PRs with the `maintenance`
    label. Update stale branches, fix failing checks, answer review comments,
@@ -228,6 +229,7 @@ Users only get fixes once they ship, so releasing is part of maintenance.
 End each run with a short summary in the thread: what merged, what is open and
 why, and what needs Jess. When something needs her, send one Slack message to
 her Tuna DM (`tuna messages send D0AE5N604RE`) that names each decision, links
-the PR or issue, and gives your recommendation. A quiet day with nothing to
+the PR or issue, and gives your recommendation. A run sends at most
+one message, covering every project it maintains. A quiet day with nothing to
 decide sends no message. A published patch release goes in the thread summary,
 not a message, unless something went wrong with it.
