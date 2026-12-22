@@ -20,7 +20,10 @@ these steps in order, skipping any with nothing to do:
    and merge those that meet the merge bar below. Do not open a duplicate of
    work that already has a PR, draft or not.
 2. **Security.** Check `gh api repos/attunehq/nudge/dependabot/alerts` for open
-   alerts. Fix them first, even when the fix is a major upgrade.
+   alerts, and run `cargo audit` (`cargo install cargo-audit` if it is missing)
+   on the `Cargo.lock` of `main` and of the latest release, since RustSec lists
+   vulnerabilities that Dependabot misses. Fix them first, even when the fix is
+   a major upgrade.
 3. **CI health.** Check recent runs on `main` (`gh run list --branch main`).
    Fix failures caused by the repo; report failures that need credentials or
    an external account.
@@ -188,9 +191,6 @@ Users only get fixes once they ship, so releasing is part of maintenance.
   verification.
 - **Minor releases:** the run prepares and verifies the draft, rewrites the
   notes, then messages Jess to review and publish it.
-- **`v0.7.2` is held for Jess** whatever its type: it is the first release
-  built with cross-rs and MinGW-w64 instead of cargo-cross. Prepare and verify
-  the draft, then ask her to publish.
 - Leave old unpublished drafts (such as `v0.5.2`) alone.
 
 ### Steps
@@ -207,8 +207,10 @@ Users only get fixes once they ship, so releasing is part of maintenance.
    - Run `nudge --version` from both macOS archives (the x86_64 one through
      Rosetta) and from the Linux archives in Docker through Colima
      (`colima start` if it is not running; x86_64 images with
-     `--platform linux/amd64`). Each must print the tag's version. A platform
-     the machine cannot run is noted in the report, not skipped silently.
+     `--platform linux/amd64`). Extract them under the home folder first:
+     Colima does not share `/private/tmp`, so containers see an empty folder
+     there. Each must print the tag's version. A platform the machine cannot
+     run is noted in the report, not skipped silently.
    - Run `nudge validate` with one of them in a checkout of the repo.
 4. Replace the generated notes with a short list of what changed for users,
    grouped as Fixes, Features, and Under the hood, each linking its PR:
