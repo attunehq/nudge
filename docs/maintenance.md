@@ -154,9 +154,10 @@ all of these hold:
   dry-run builds;
 - it has no unresolved review comments.
 
-Merge with `gh pr merge --squash`. `main` requires branches to be up to date,
-so merge maintenance PRs one at a time: after each merge, update the next
-branch and wait for its checks again. When an earlier merge changed
+Merge with `gh pr merge --squash`, one maintenance PR at a time: after each
+merge, update the next branch and wait for its checks again. GitHub does not
+require branches to be up to date; this is the run's own rule, so that every PR
+is tested against the `main` it lands on. When an earlier merge changed
 `Cargo.lock`, rebuild the next upgrade branch on `origin/main` and rerun its
 `cargo upgrade` instead of resolving lockfile conflicts by hand. `main`
 requires signed commits, which local commits already are. After merging, check
