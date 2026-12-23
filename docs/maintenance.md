@@ -210,15 +210,23 @@ Users only get fixes once they ship, so releasing is part of maintenance.
      (`colima start` if it is not running; x86_64 images with
      `--platform linux/amd64`). Extract them under the home folder first:
      Colima does not share `/private/tmp`, so containers see an empty folder
-     there. Each must print the tag's version. A platform the machine cannot
-     run is noted in the report, not skipped silently.
+     there. Run the Windows archive on a `crabbox --target windows` machine,
+     and stop that machine afterward, since it never stops itself. Each must
+     print the tag's version. A platform that cannot be run is noted in the
+     report, not skipped silently.
    - Run `nudge validate` with one of them in a checkout of the repo.
+   - For each merged PR labeled `release-notes`, run the same rules and sample
+     files through the previous release and the draft, and write the notes from
+     the differences rather than from the PR description. For a tree-sitter
+     grammar, also compare the two versions' `src/node-types.json`: a rule that
+     names a removed node type or field stops Nudge from loading any rules.
 4. Replace the generated notes with a short list of what changed for users,
    grouped as Fixes, Features, and Under the hood, each linking its PR:
    `gh release edit vX.Y.Z --notes-file <file>`. Merged PRs labeled
    `release-notes` changed behavior users must hear about, such as what an
    existing rule matches: list them first, under Behavior changes, saying what
-   users should check. Any such PR makes the release minor.
+   users should check. Any such PR makes the release minor. Editing a draft
+   changes its web link, so take the link for Jess after the last edit.
 5. Publish patch releases with `gh release edit vX.Y.Z --draft=false --latest`.
 6. Right after publishing, run the Installers workflow
    (`gh workflow run installers.yml`), which installs the published release
