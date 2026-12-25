@@ -52,7 +52,7 @@ derive_more = { version = "2.1.0", features = ["full"] }
 itertools = "0.16.0"
 indoc = "2.0.7"
 ignore = "0.4.25"
-rpassword = "7.5.4"
+rpassword = "8.0.0"
 tempfile = "3.20"
 
 [dev-dependencies]
