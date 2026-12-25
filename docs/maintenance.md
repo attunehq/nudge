@@ -83,6 +83,17 @@ ones.
   upgrade each with `cargo upgrade -p <crate>@<version> --incompatible`.
   Read the changelog, adapt the code, and keep the requirement at the exact
   new version (`"x.y.z"`), as the manifest already does.
+- **Crates that move backward:** read the `Cargo.lock` diff of every upgrade for
+  versions that went down.
+  - When `cargo update` prints `Downgrading`, another update requires the older
+    version. Check the downgraded crate's changelog for what that version lacks.
+    If it lacks a security fix, leave the update that forces it out of the batch
+    and ask Jess about it.
+  - `cargo upgrade` can also point unrelated crates at an older `windows-sys`
+    without printing anything. When it does, keep its `Cargo.toml` change,
+    restore `Cargo.lock` with `git checkout Cargo.lock`, and run
+    `cargo metadata --format-version 1 > /dev/null`, which locks only what the
+    manifest change needs.
 - **Pre-release dependencies** (such as `ort` through `fastembed`) move with
   their parent crate; do not pin them separately.
 - **GitHub Actions:** bump action major versions (`actions/checkout`,
@@ -126,6 +137,7 @@ Ask before merging, or before starting, when a change:
   to TypeSafe or anyone else, credential handling, or the TLS stack;
 - adds a significant new dependency, replaces one, or picks a successor for a
   deprecated crate;
+- moves any crate back to a version without a security fix that `main` has;
 - shows supply-chain red flags: a crate changed owners, a release was yanked, a
   build script newly downloads or runs things, or a license changed away from
   permissive;
