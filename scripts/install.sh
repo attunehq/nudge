@@ -21,8 +21,8 @@ NC='\033[0m' # No Color
 
 # GitHub repository configuration
 REPO="attunehq/nudge"
-GITHUB_API="https://api.github.com/repos/${REPO}/releases"
-GITHUB_DOWNLOAD="https://github.com/${REPO}/releases/download"
+GITHUB_RELEASES="https://github.com/${REPO}/releases"
+GITHUB_DOWNLOAD="${GITHUB_RELEASES}/download"
 
 # Fail with an error message
 fail() {
@@ -165,24 +165,31 @@ parse_args() {
   done
 }
 
-# Get the latest version number from GitHub Releases API
+# Fetch a URL, retrying timeouts and the errors curl calls transient, such as a
+# 503. Extra arguments go to curl.
+fetch() {
+  curl -sSfL --retry 3 "$@"
+}
+
+# Get the latest version number from the page that /releases/latest redirects to.
+# The GitHub API also has it, but limits callers without a token to 60 requests
+# an hour per IP address, so it refuses people and CI runners that share one.
 get_latest_version() {
-  local latest_url="${GITHUB_API}/latest"
+  local latest_url="${GITHUB_RELEASES}/latest"
+  local release_url
   local version
-  local response
 
-  # Try to fetch latest release info from GitHub API
-  if ! response=$(curl -sSfL "$latest_url" 2>&1); then
-    fail "Failed to fetch latest release from $latest_url. Error: $response"
+  if ! release_url=$(fetch -o /dev/null -w '%{url_effective}' "$latest_url"); then
+    fail "Failed to find the latest release from $latest_url"
   fi
 
-  version=$(echo "$response" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//')
-
-  if [[ -z "$version" ]]; then
-    fail "Could not parse version from GitHub API response. Response: $response"
+  # The redirect lands on .../releases/tag/vX.Y.Z.
+  version="${release_url##*/tag/}"
+  if [[ "$version" == "$release_url" || -z "$version" ]]; then
+    fail "Could not find a version in the latest release's address: $release_url"
   fi
 
-  echo "$version"
+  echo "${version#v}"
 }
 
 # Download a file
@@ -192,7 +199,7 @@ download() {
 
   info "Downloading from $url"
 
-  if ! curl -sSfL "$url" -o "$dest"; then
+  if ! fetch "$url" -o "$dest"; then
     fail "Failed to download from $url"
   fi
 }
