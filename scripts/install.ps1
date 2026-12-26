@@ -19,8 +19,8 @@ param(
 
 # GitHub repository configuration
 $REPO = "attunehq/nudge"
-$GITHUB_API = "https://api.github.com/repos/$REPO/releases"
-$GITHUB_DOWNLOAD = "https://github.com/$REPO/releases/download"
+$GITHUB_RELEASES = "https://github.com/$REPO/releases"
+$GITHUB_DOWNLOAD = "$GITHUB_RELEASES/download"
 
 function Write-Info {
     param([string]$Message)
@@ -104,16 +104,59 @@ Examples:
     exit 0
 }
 
+# Run a web request, retrying up to three times when GitHub has a passing
+# problem or the connection fails. Windows PowerShell 5.1 has no retry option of
+# its own.
+function Invoke-WithRetry {
+    param([scriptblock]$Request)
+
+    foreach ($delaySeconds in 1, 2, 4) {
+        try {
+            return & $Request
+        }
+        catch {
+            # There is no response, and so no status, when the connection failed.
+            $status = [int]$_.Exception.Response.StatusCode
+            if ($status -ne 0 -and $status -notin 408, 429 -and $status -lt 500) {
+                throw
+            }
+            Start-Sleep -Seconds $delaySeconds
+        }
+    }
+
+    return & $Request
+}
+
+# Get the latest version number from the page that /releases/latest redirects to.
+# The GitHub API also has it, but limits callers without a token to 60 requests
+# an hour per IP address, so it refuses people and CI runners that share one.
 function Get-LatestVersion {
-    $latestUrl = "$GITHUB_API/latest"
+    $latestUrl = "$GITHUB_RELEASES/latest"
 
     try {
-        $response = Invoke-RestMethod -Uri $latestUrl -ErrorAction Stop
-        return $response.tag_name -replace '^v', ''
+        $response = Invoke-WithRetry {
+            Invoke-WebRequest -Uri $latestUrl -UseBasicParsing -ErrorAction Stop
+        }
     }
     catch {
-        Write-Error-Message "Failed to fetch latest release from $latestUrl. Error: $_"
+        Write-Error-Message "Failed to find the latest release from $latestUrl. Error: $($_.Exception.Message)"
     }
+
+    # PowerShell 7 and Windows PowerShell 5.1 keep the final address in different
+    # places.
+    $releaseUrl = if ($response.BaseResponse.RequestMessage) {
+        $response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri
+    }
+    else {
+        $response.BaseResponse.ResponseUri.AbsoluteUri
+    }
+
+    # The redirect lands on .../releases/tag/vX.Y.Z.
+    if ($releaseUrl -notmatch '/tag/v?(?<version>[^/]+)$') {
+        Write-Error-Message "Could not find a version in the latest release's address: $releaseUrl"
+    }
+
+    return $Matches.version
 }
 
 function Get-Platform {
@@ -150,20 +193,22 @@ function Install-Binary {
 
     try {
         # Download archive
-        Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath -ErrorAction Stop
+        Invoke-WithRetry {
+            Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath -UseBasicParsing -ErrorAction Stop
+        }
     }
     catch {
-        Write-Error-Message "Failed to download from $downloadUrl. Error: $_"
+        Write-Error-Message "Failed to download from $downloadUrl. Error: $($_.Exception.Message)"
     }
 
     Write-Info "Verifying checksum..."
 
     # Download checksums
     try {
-        $checksums = Invoke-RestMethod -Uri $checksumsUrl -ErrorAction Stop
+        $checksums = Invoke-WithRetry { Invoke-RestMethod -Uri $checksumsUrl -UseBasicParsing -ErrorAction Stop }
     }
     catch {
-        Write-Error-Message "Could not download checksums from $checksumsUrl. Error: $_"
+        Write-Error-Message "Could not download checksums from $checksumsUrl. Error: $($_.Exception.Message)"
     }
 
     # Calculate hash
