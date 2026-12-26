@@ -53,6 +53,23 @@ fn shell_installer_keeps_musl_release_artifacts_available() {
 }
 
 #[test]
+fn installers_find_the_latest_release_without_the_rate_limited_api() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("packages dir")
+        .parent()
+        .expect("repo root");
+
+    for name in ["scripts/install.sh", "scripts/install.ps1"] {
+        let script = fs::read_to_string(repo_root.join(name)).expect("read installer");
+        assert!(
+            !script.contains("api.github.com"),
+            "{name} must not call the GitHub API, which refuses callers that share an IP address"
+        );
+    }
+}
+
+#[test]
 fn release_workflow_builds_ort_limited_targets_without_embeddings() {
     let workflow = read_release_workflow();
 
