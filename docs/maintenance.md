@@ -89,6 +89,14 @@ ones.
     version. Check the downgraded crate's changelog for what that version lacks.
     If it lacks a security fix, leave the update that forces it out of the batch
     and ask Jess about it.
+  - To leave an update out, start from `main`'s `Cargo.lock` and name the ones to
+    take: `cargo update -p <crate> -p <crate>`. Updating everything and then
+    moving that one crate back keeps the older versions it brought in.
+  - Read the diff's dependency lists too. When the lockfile holds two versions
+    of a crate, any `cargo update` can point an unrelated crate at the older one,
+    printing nothing (`"getrandom 0.4.4"` becomes `"getrandom 0.3.4"`). Restore
+    those lines, then check that `cargo metadata --locked --format-version 1`
+    accepts the file.
   - `cargo upgrade` can also point unrelated crates at an older `windows-sys`
     without printing anything. When it does, keep its `Cargo.toml` change,
     restore `Cargo.lock` with `git checkout Cargo.lock`, and run
