@@ -10,10 +10,10 @@ changes, so the next run picks it up.
 
 ## The Daily Run
 
-The run is part of "Daily project maintenance", one T3 scheduled task on
-JessBox that looks after several of Jess's projects, each by its own policy.
-Each run starts a fresh session in the same thread. For Nudge, it works through
-these steps in order, skipping any with nothing to do:
+The run is part of "Daily project maintenance", one T3 scheduled task that
+looks after several of Jess's projects, each by its own policy. Each run starts
+a fresh session in the same thread. For Nudge, it works through these steps in
+order, skipping any with nothing to do:
 
 1. **Catch up on its own open work.** List open PRs with the `maintenance`
    label. Update stale branches, fix failing checks, answer review comments,
@@ -42,8 +42,11 @@ work once five maintenance PRs are open and unmerged.
 ## Working Rules
 
 - Work in a fresh git worktree from `origin/main` (`EnterWorktree`, or
-  `git worktree add`). Never edit the shared checkout at
-  `/Users/jess/projects/nudge`, and remove the worktree when done.
+  `git worktree add`). Never edit the shared checkout, and remove the worktree
+  when done.
+- This repository is public. Keep the names of Jess's machines, paths in her home
+  directory, and Slack IDs out of it: files, commits, PRs, and issues alike. The
+  scheduled task's own instructions have them.
 - One concern per PR: the toolchain bump, the compatible-update batch, and each
   major upgrade get their own PR, so a revert is one click. Upgrades that must
   move together, such as `tree-sitter` with its grammar crates, share one PR.
@@ -258,9 +261,9 @@ Users only get fixes once they ship, so releasing is part of maintenance.
 ## Reporting
 
 End each run with a short summary in the thread: what merged, what is open and
-why, and what needs Jess. When something needs her, send one Slack message to
-her Tuna DM (`tuna messages send D0AE5N604RE`) that names each decision, links
-the PR or issue, and gives your recommendation. A run sends at most
-one message, covering every project it maintains. A quiet day with nothing to
-decide sends no message. A published patch release goes in the thread summary,
-not a message, unless something went wrong with it.
+why, and what needs Jess. When something needs her, send her one Slack DM
+through Tuna that names each decision, links the PR or issue, and gives your
+recommendation. A run sends at most one message, covering every project it
+maintains. A quiet day with nothing to decide sends no message. A published patch
+release goes in the thread summary, not a message, unless something went wrong
+with it.
