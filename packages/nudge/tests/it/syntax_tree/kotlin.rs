@@ -311,6 +311,44 @@ rules:
     );
 }
 
+/// An edit can end at an annotation that follows a property, which
+/// `tree-sitter-kotlin-ng` 1.1.0 never finished parsing.
+#[test]
+fn test_kotlin_edit_ending_in_annotation_is_checked() {
+    let config = r#"
+version: 1
+rules:
+  - name: no-println
+    description: Don't use println in production code
+    message: "Use a logging framework instead of `println`."
+    on:
+      - hook: PreToolUse
+        tool: Edit
+        file: "**/*.kt"
+        new_content:
+          - kind: SyntaxTree
+            language: kotlin
+            query: |
+              (call_expression
+                (identifier) @fn
+                (#eq? @fn "println"))
+"#;
+
+    let dir = setup_config(config);
+
+    let input = edit_hook(
+        "Test.kt",
+        "old code",
+        "class A {\n    val x = println(\"debug\")\n\n    @Test",
+    );
+    let (exit_code, output) = run_hook_in_dir(&dir, &input);
+    pretty_assert_eq!(exit_code, 0, "expected exit 0, output: {output}");
+    assert!(
+        output.contains(r#""permissionDecision":"deny""#),
+        "expected interrupt for println before the annotation, got: {output}"
+    );
+}
+
 #[test]
 fn test_kotlin_syntaxtree_cli() {
     let (exit_code, stdout, stderr) = run_nudge(&[
