@@ -388,7 +388,7 @@ fn embed_texts(model: &str, model_dir: &Path, texts: Vec<String>) -> Result<Vec<
     let model = canonical_model(model)?;
     let model = EmbeddingModel::from_str(&model)
         .map_err(|error| color_eyre::eyre::eyre!("unknown embedding model `{model}`: {error}"))?;
-    let mut embedder = TextEmbedding::try_new(
+    let embedder = TextEmbedding::try_new(
         TextInitOptions::new(model)
             .with_cache_dir(model_dir.to_path_buf())
             .with_show_download_progress(false),
