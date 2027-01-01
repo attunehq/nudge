@@ -310,6 +310,25 @@ fn retryable_errors_back_off_and_recover() {
 }
 
 #[test]
+fn retries_that_would_end_at_the_deadline_report_the_original_error() {
+    let hooks = write_hook("fn ada() {\n// Call run\nrun();\n}");
+    let fake = Fake {
+        error: Some(EvaluationError::Http(429)),
+        ..Fake::default()
+    };
+    let shortest_delay = RETRY_DELAYS[0] / 2;
+    let diagnostics = Plan::from_hooks(&hooks, &rules(RULE))
+        .execute(&fake, Instant::now() + shortest_delay + MIN_RETRY_TIME);
+    pretty_assert_eq!(fake.requests().len(), 1);
+    pretty_assert_eq!(diagnostics[0].status, Status::Skipped);
+    assert!(
+        diagnostics[0]
+            .render()
+            .contains(&EvaluationError::Http(429).to_string())
+    );
+}
+
+#[test]
 fn exhausted_and_permanent_failures_warn_about_the_skipped_comment() {
     let hooks = write_hook("fn ada() {\n// Call run\nrun();\n}");
     for (error, attempts) in [

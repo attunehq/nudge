@@ -59,7 +59,7 @@ Semantic checks are best effort. The client pins `jev-1.13.0`, batches
 independent judgments, and sends up to eight batches concurrently. It retries
 rate limits (429), server errors including overload (5xx), and connection
 failures up to three times with jittered exponential backoff (about 200, 400,
-and 800 ms), never past the deadline. It does not retry other failures or follow
+and 800 ms), only while at least 100 ms would be left. It does not retry other failures or follow
 HTTP redirects. Hooks have a one-second semantic deadline; `nudge check` has 30
 seconds for the whole scan.
 

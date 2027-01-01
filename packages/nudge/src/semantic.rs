@@ -44,6 +44,11 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(800),
 ];
 
+/// Time a retry must have left after its backoff. Without it, a retry could
+/// wake up at the deadline, run the hook over budget, and report a timeout in
+/// place of the error that caused the retry.
+const MIN_RETRY_TIME: Duration = Duration::from_millis(100);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Finding,
@@ -364,7 +369,9 @@ fn send(
             .get(attempts - 1)
             .map(|delay| delay.mul_f64(0.5 + fastrand::f64() * 0.5));
         match delay {
-            Some(delay) if error.is_retryable() && Instant::now() + delay < deadline => {
+            Some(delay)
+                if error.is_retryable() && Instant::now() + delay + MIN_RETRY_TIME < deadline =>
+            {
                 thread::sleep(delay);
             }
             _ => return Err(Failure { error, attempts }),
