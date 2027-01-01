@@ -386,12 +386,14 @@ fn embed_texts(model: &str, model_dir: &Path, texts: Vec<String>) -> Result<Vec<
     }
 
     let model = canonical_model(model)?;
-    let model = EmbeddingModel::from_str(&model)
-        .map_err(|error| color_eyre::eyre::eyre!("unknown embedding model `{model}`: {error}"))?;
+    let model = EmbeddingModel::from_str(&model)?;
     let embedder = TextEmbedding::try_new(
         TextInitOptions::new(model)
             .with_cache_dir(model_dir.to_path_buf())
-            .with_show_download_progress(false),
+            .with_show_download_progress(false)
+            // Spinning keeps idle threads busy between operators. Hooks embed one
+            // short query at a time, where that doubles CPU use and saves no time.
+            .with_session_config("session.intra_op.allow_spinning", "0"),
     )
     .map_err(|error| color_eyre::eyre::eyre!("initialize local embedding model: {error}"))?;
 
@@ -404,8 +406,7 @@ fn embed_texts(model: &str, model_dir: &Path, texts: Vec<String>) -> Result<Vec<
 pub fn canonical_model(model: &str) -> Result<String> {
     let canonical = canonical_model_alias(model);
 
-    EmbeddingModel::from_str(&canonical)
-        .map_err(|error| color_eyre::eyre::eyre!("unknown embedding model `{model}`: {error}"))?;
+    EmbeddingModel::from_str(&canonical)?;
 
     Ok(canonical)
 }
